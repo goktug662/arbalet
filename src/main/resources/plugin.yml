@@ -1,0 +1,13 @@
+name: TekAtisArbalet
+version: '1.0'
+main: com.ozel.crossbow.CrossbowPlugin
+api-version: '1.21.11'
+commands:
+  crossbow:
+    description: Tek atislik arbalet verir
+    usage: /crossbow <adet>
+    permission: crossbow.use
+    permission-message: Bu komutu kullanamazsin.
+permissions:
+  crossbow.use:
+    default: op
