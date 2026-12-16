@@ -9,6 +9,7 @@ import org.bukkit.command.Command;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.AbstractArrow;
 import org.bukkit.entity.Arrow;
+import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
@@ -17,6 +18,7 @@ import org.bukkit.event.entity.ProjectileHitEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.CrossbowMeta;
+import org.bukkit.inventory.meta.Damageable;
 import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.bukkit.util.RayTraceResult;
@@ -68,9 +70,10 @@ public final class CrossbowPlugin extends JavaPlugin implements Listener {
         CrossbowMeta meta = (CrossbowMeta) item.getItemMeta();
         meta.displayName(Component.text("Tek Atışlık Arbalet", NamedTextColor.RED)
                 .decoration(TextDecoration.ITALIC, false));
-        meta.lore(List.of(Component.text("Baktığın oyuncuya sağ tıkla", NamedTextColor.GRAY)));
+        meta.lore(List.of(Component.text("Baktığın yere sağ tıkla", NamedTextColor.GRAY)));
         meta.setChargedProjectiles(List.of(new ItemStack(Material.ARROW))); // kurulu gorunsun
         meta.setEnchantmentGlintOverride(true);
+        ((Damageable) meta).setDamage(Material.CROSSBOW.getMaxDurability() - 1); // 1 can kalsin
         meta.getPersistentDataContainer().set(key, PersistentDataType.BYTE, (byte) 1);
         item.setItemMeta(meta);
         return item;
@@ -92,29 +95,30 @@ public final class CrossbowPlugin extends JavaPlugin implements Listener {
         if (atan.hasCooldown(Material.CROSSBOW)) return;
         atan.setCooldown(Material.CROSSBOW, 10);
         Location goz = atan.getEyeLocation();
-        // Duvarlar atisi engeller
+        // Canliya bakiyorsan canliya, degilse baktigin bloga/noktaya
         RayTraceResult sonuc = atan.getWorld().rayTrace(goz, goz.getDirection(), MENZIL,
                 FluidCollisionMode.NEVER, true, 0.3,
-                e -> e instanceof Player p && !p.equals(atan) && atan.canSee(p)
-                        && (p.getGameMode() == GameMode.SURVIVAL || p.getGameMode() == GameMode.ADVENTURE));
+                e -> e instanceof LivingEntity && !e.equals(atan));
 
-        if (sonuc == null || !(sonuc.getHitEntity() instanceof Player hedef)) {
-            atan.sendActionBar(Component.text("Hedef yok!", NamedTextColor.RED));
-            return; // bosa harcanmaz
+        Vector yon = goz.getDirection();
+        if (sonuc != null && sonuc.getHitEntity() != null) {
+            var kutu = sonuc.getHitEntity().getBoundingBox();
+            yon = kutu.getCenter().subtract(goz.toVector()).normalize();
         }
 
-        item.setAmount(item.getAmount() - 1); // tek kullanimlik
+        item.setAmount(item.getAmount() - 1); // tek canlik: atinca kirilir
 
         atan.getWorld().playSound(goz, Sound.ITEM_CROSSBOW_SHOOT, 1f, 1f);
-        okYagmuru(atan, hedef);
+        atan.getWorld().playSound(goz, Sound.ENTITY_ITEM_BREAK, 1f, 1f);
+        okYagmuru(atan, yon);
     }
 
-    private void okYagmuru(Player atan, Player hedef) {
+    private void okYagmuru(Player atan, Vector yon) {
         Location goz = atan.getEyeLocation();
-        Vector yon = hedef.getLocation().add(0, 1, 0).toVector().subtract(goz.toVector()).normalize();
         for (int i = 0; i < OK_SAYISI; i++) {
             Arrow ok = atan.getWorld().spawnArrow(goz, yon, 3.0f, 1.0f);
             ok.setShooter(atan);
+            ok.setGravity(false); // tam baktigin yere gitsin
             ok.setPickupStatus(AbstractArrow.PickupStatus.DISALLOWED);
             ok.setPersistent(false);
             ok.getPersistentDataContainer().set(key, PersistentDataType.BYTE, (byte) 1);
@@ -126,6 +130,6 @@ public final class CrossbowPlugin extends JavaPlugin implements Listener {
     public void onHit(ProjectileHitEvent event) {
         if (!event.getEntity().getPersistentDataContainer().has(key, PersistentDataType.BYTE)) return;
         // Hasar bagisikligini sifirla, yoksa 100 okun cogu sayilmaz
-        if (event.getHitEntity() instanceof Player vurulan) vurulan.setNoDamageTicks(0);
+        if (event.getHitEntity() instanceof LivingEntity vurulan) vurulan.setNoDamageTicks(0);
     }
 }
